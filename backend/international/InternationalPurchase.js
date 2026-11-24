@@ -1,13 +1,11 @@
-
 const mongoose = require("mongoose");
 
 /* ==========================================================
    SMARTEXAM INTERNATIONAL — PURCHASE SCHEMA
 
-   Separate from the existing Local CBT payment system.
+   Uses the dedicated International MongoDB connection.
 
-   The pricing snapshot preserves the USD reference price
-   and exchange rate used when the purchase was initialized.
+   Separate from the existing Local CBT database.
 ========================================================== */
 
 const InternationalPurchaseSchema = new mongoose.Schema(
@@ -67,9 +65,6 @@ const InternationalPurchaseSchema = new mongoose.Schema(
 
     /* ======================================================
        PAYMENT DETAILS
-
-       amount: amount charged by Paystack.
-       currency: NGN for the international checkout.
     ====================================================== */
 
     amount: {
@@ -103,10 +98,6 @@ const InternationalPurchaseSchema = new mongoose.Schema(
 
     /* ======================================================
        PRICING SNAPSHOT
-
-       These values record the pricing used for this
-       particular purchase. Later rate changes must not
-       alter the original purchase record.
     ====================================================== */
 
     packageCode: {
@@ -125,19 +116,19 @@ const InternationalPurchaseSchema = new mongoose.Schema(
 
     exchangeRate: {
       type: Number,
-      required: true,
+      
       min: 0.000001,
     },
 
     exchangeRateDate: {
       type: String,
-      required: true,
+      
       match: /^\d{4}-\d{2}-\d{2}$/,
     },
 
     exchangeRateProvider: {
       type: String,
-      required: true,
+      
       trim: true,
     },
 
@@ -203,15 +194,26 @@ InternationalPurchaseSchema.index({
 });
 
 /* ==========================================================
-   MODEL
+   INTERNATIONAL MODEL FACTORY
+
+   The model must be registered on the supplied
+   International MongoDB connection.
 ========================================================== */
 
-const InternationalPurchase =
-  mongoose.models.InternationalPurchase ||
-  mongoose.model(
-    "InternationalPurchase",
-    InternationalPurchaseSchema
+function getInternationalPurchaseModel(connection) {
+  if (!connection) {
+    throw new Error(
+      "International MongoDB connection is required for InternationalPurchase."
+    );
+  }
+
+  return (
+    connection.models.InternationalPurchase ||
+    connection.model(
+      "InternationalPurchase",
+      InternationalPurchaseSchema
+    )
   );
+}
 
-module.exports = InternationalPurchase;
-
+module.exports = getInternationalPurchaseModel;

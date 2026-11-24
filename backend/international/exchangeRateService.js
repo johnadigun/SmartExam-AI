@@ -1,20 +1,12 @@
 
-const axios = require("axios");
-
 /* ==========================================================
-   SMARTEXAM INTERNATIONAL — EXCHANGE RATE SERVICE
+   SMARTEXAM INTERNATIONAL — USD PRICING SERVICE
 
    International package prices are charged in USD.
+   No exchange-rate API is required for package pricing.
 
-   NGN conversion is provided for reference only.
    This file does not initialize or verify payments.
 ========================================================== */
-
-const RATE_URL =
-  "https://api.frankfurter.dev/v2/providers/cbn/rates";
-
-const MAX_RATE_AGE_DAYS = 3;
-const ROUNDING_UNIT_NGN = 100;
 
 const INTERNATIONAL_PACKAGES = {
   SINGLE: {
@@ -33,133 +25,35 @@ const INTERNATIONAL_PACKAGES = {
 };
 
 /* ==========================================================
-   GET AND VALIDATE USD / NGN RATE
+   LEGACY COMPATIBILITY
+   Retained temporarily for any existing imports.
+   USD package pricing does not use this function.
 ========================================================== */
 
 async function getUsdNgnRate() {
-  const response = await axios.get(RATE_URL, {
-    params: {
-      base: "USD",
-      quotes: "NGN",
-    },
-    timeout: 10000,
-  });
-
-  if (!Array.isArray(response.data)) {
-    throw new Error(
-      "The exchange-rate provider returned an invalid response."
-    );
-  }
-
-  const record = response.data.find(
-    (item) =>
-      item.base === "USD" &&
-      item.quote === "NGN"
-  );
-
-  if (
-    !record ||
-    !Number.isFinite(record.rate) ||
-    record.rate <= 0 ||
-    typeof record.date !== "string"
-  ) {
-    throw new Error(
-      "A valid USD/NGN exchange rate was not returned."
-    );
-  }
-
-  const rateDate = new Date(
-    `${record.date}T00:00:00.000Z`
-  );
-
-  if (Number.isNaN(rateDate.getTime())) {
-    throw new Error(
-      "The exchange-rate date is invalid."
-    );
-  }
-
-  const today = new Date();
-
-  const todayUtc = Date.UTC(
-    today.getUTCFullYear(),
-    today.getUTCMonth(),
-    today.getUTCDate()
-  );
-
-  const rateDayUtc = Date.UTC(
-    rateDate.getUTCFullYear(),
-    rateDate.getUTCMonth(),
-    rateDate.getUTCDate()
-  );
-
-  const ageDays = Math.floor(
-    (todayUtc - rateDayUtc) /
-    (24 * 60 * 60 * 1000)
-  );
-
-  if (
-    ageDays < 0 ||
-    ageDays > MAX_RATE_AGE_DAYS
-  ) {
-    throw new Error(
-      `The USD/NGN rate is stale or future-dated. ` +
-      `Rate date: ${record.date}.`
-    );
-  }
-
-  return {
-    base: "USD",
-    quote: "NGN",
-    rate: record.rate,
-    rateDate: record.date,
-    provider: "Frankfurter CBN provider",
-    retrievedAt: new Date().toISOString(),
-  };
-}
-
-/* ==========================================================
-   ROUND UP TO THE NEXT ₦100
-========================================================== */
-
-function roundUpToNaira100(amount) {
-  return (
-    Math.ceil(amount / ROUNDING_UNIT_NGN) *
-    ROUNDING_UNIT_NGN
+  throw new Error(
+    "USD-only international pricing no longer uses exchange rates."
   );
 }
 
 /* ==========================================================
-   CALCULATE INTERNATIONAL PACKAGE PRICES
-
-   USD = actual International payment currency.
-   NGN = informational conversion only.
+   CALCULATE INTERNATIONAL PACKAGE PRICES — USD ONLY
 ========================================================== */
 
 async function getInternationalPricing() {
-  const exchangeRate = await getUsdNgnRate();
-
   const packages = Object.values(
     INTERNATIONAL_PACKAGES
-  ).map((item) => {
-    const referenceAmountNgn =
-      roundUpToNaira100(
-        item.usdPrice * exchangeRate.rate
-      );
-
-    return {
-      code: item.code,
-      currency: "USD",
-      amountUsd: item.usdPrice,
-      usdReferencePrice: item.usdPrice,
-      referenceAmountNgn,
-      accessDays: item.accessDays,
-      examCount: item.examCount,
-    };
-  });
+  ).map((item) => ({
+    code: item.code,
+    currency: "USD",
+    amountUsd: item.usdPrice,
+    usdReferencePrice: item.usdPrice,
+    accessDays: item.accessDays,
+    examCount: item.examCount,
+  }));
 
   return {
     success: true,
-    exchangeRate,
     packages,
   };
 }

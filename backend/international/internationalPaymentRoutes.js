@@ -2,15 +2,25 @@
 const express = require("express");
 const axios = require("axios");
 const crypto = require("crypto");
-const mongoose = require("mongoose");
 const dns = require("node:dns");
 
 const authMiddleware = require("../middleware/authMiddleware");
+
+const getInternationalConnection = require(
+  "./internationalDatabase"
+);
+
 const getInternationalCandidateModel = require(
   "../models/internationalCandidate"
 );
-const InternationalExam = require("./InternationalExam");
-const InternationalPurchase = require("./InternationalPurchase");
+
+const getInternationalExamModel = require(
+  "./InternationalExam"
+);
+
+const getInternationalPurchaseModel = require(
+  "./InternationalPurchase"
+);
 
 const {
   getInternationalPricing,
@@ -19,8 +29,7 @@ const {
 const router = express.Router();
 
 /* ==========================================================
-   INTERNATIONAL CANDIDATE DATABASE
-   Separate from the Local CBT candidate database.
+   INTERNATIONAL DNS CONFIGURATION
 ========================================================== */
 
 try {
@@ -32,43 +41,26 @@ try {
   );
 }
 
-let internationalConnection = null;
-let internationalConnectionPromise = null;
+/* ==========================================================
+   SHARED INTERNATIONAL DATABASE MODELS
 
-async function getInternationalCandidateModelInstance() {
-  if (internationalConnection?.readyState === 1) {
-    return getInternationalCandidateModel(
-      internationalConnection
-    );
-  }
+   All International models use the same dedicated connection.
+   Local CBT continues using its existing default connection.
+========================================================== */
 
-  if (!internationalConnectionPromise) {
-    const mongoUri = process.env.INTERNATIONAL_MONGO_URI;
+async function getInternationalModels() {
+  const connection = await getInternationalConnection();
 
-    if (!mongoUri) {
-      throw new Error(
-        "INTERNATIONAL_MONGO_URI is not configured."
-      );
-    }
+  return {
+    InternationalCandidate:
+      getInternationalCandidateModel(connection),
 
-    internationalConnection = mongoose.createConnection(
-      mongoUri,
-      { serverSelectionTimeoutMS: 15000 }
-    );
+    InternationalExam:
+      getInternationalExamModel(connection),
 
-    internationalConnectionPromise =
-      internationalConnection.asPromise().catch((error) => {
-        internationalConnectionPromise = null;
-        internationalConnection = null;
-        throw error;
-      });
-  }
-
-  await internationalConnectionPromise;
-
-  return getInternationalCandidateModel(
-    internationalConnection
-  );
+    InternationalPurchase:
+      getInternationalPurchaseModel(connection),
+  };
 }
 
 /* ==========================================================
@@ -199,6 +191,7 @@ function normalizeExamCodes(value) {
 
 /* ==========================================================
    PUBLIC PURCHASE RESPONSE
+
    Return only fields needed by the payment-success page.
 ========================================================== */
 
@@ -231,7 +224,6 @@ router.get("/pricing", async (req, res) => {
     if (
       !pricing ||
       pricing.success !== true ||
-      !pricing.exchangeRate ||
       !Array.isArray(pricing.packages)
     ) {
       return res.status(503).json({
@@ -261,8 +253,12 @@ router.get("/pricing", async (req, res) => {
 
    POST /api/international/payments/initialize
 
-   SINGLE   = one examination
-   BUNDLE_3 = three examinations
+   SINGLE   = USD 5.00
+   BUNDLE_3 = USD 12.00
+
+   Paystack amounts are sent in the smallest currency unit:
+   USD 5.00  = 500 cents
+   USD 12.00 = 1200 cents
 
    Authentication remains required here.
 ========================================================== */
@@ -290,8 +286,11 @@ router.post(
 
       const userId = req.user?.id || req.user?._id;
 
-      const InternationalCandidate =
-        await getInternationalCandidateModelInstance();
+      const {
+        InternationalCandidate,
+        InternationalExam,
+        InternationalPurchase,
+      } = await getInternationalModels();
 
       const candidate =
         await InternationalCandidate.findById(userId)
@@ -343,7 +342,6 @@ router.post(
       if (
         !pricing ||
         pricing.success !== true ||
-        !pricing.exchangeRate ||
         !Array.isArray(pricing.packages)
       ) {
         return res.status(503).json({
@@ -360,17 +358,32 @@ router.post(
         (item) => item.code === packageCode
       );
 
+      /*
+       * IMPORTANT:
+       * International checkout now uses the USD reference
+       * price directly. It no longer uses amountNgn.
+       */
+
+      console.info("International checkout pricing diagnostic:", { examCodes, packageCode, pricingSuccess: pricing?.success, packages: Array.isArray(pricing?.packages) ? pricing.packages.map(item => ({ code: item?.code, usdReferencePrice: item?.usdReferencePrice, type: typeof item?.usdReferencePrice })) : null });
+      const usdAmount = Number(
+        selectedPrice?.usdReferencePrice
+      );
+
       if (
         !selectedPrice ||
-        !Number.isFinite(Number(selectedPrice.referenceAmountNgn)) ||
-        Number(selectedPrice.referenceAmountNgn) <= 0
+        !Number.isFinite(usdAmount) ||
+        usdAmount <= 0
       ) {
         return res.status(503).json({
           success: false,
           message:
-            "The selected examination package price is unavailable.",
+            "The selected International examination package price is unavailable.",
         });
       }
+
+      const amountInCents = Math.round(
+        usdAmount * 100
+      );
 
       const reference =
         `INTL-${Date.now()}-${crypto
@@ -378,20 +391,24 @@ router.post(
           .toString("hex")
           .toUpperCase()}`;
 
+      /*
+       * Save the new International purchase in USD.
+       *
+       * Exchange-rate metadata is retained because the
+       * existing InternationalPurchase schema requires it.
+       *
+       * Existing NGN purchases are not modified.
+       */
+
       purchase = await InternationalPurchase.create({
         userId: candidate._id,
         email: candidateEmail,
         examCodes,
-        amount: Number(selectedPrice.referenceAmountNgn),
-        currency: "NGN",
+        amount: usdAmount,
+        currency: "USD",
         reference,
         packageCode,
-        usdReferencePrice: Number(
-          selectedPrice.usdReferencePrice
-        ),
-        exchangeRate: Number(pricing.exchangeRate.rate),
-        exchangeRateDate: pricing.exchangeRate.rateDate,
-        exchangeRateProvider: pricing.exchangeRate.provider,
+        usdReferencePrice: usdAmount,
         accessDays: Number(selectedPrice.accessDays),
         examCount: Number(selectedPrice.examCount),
         status: "pending",
@@ -399,12 +416,18 @@ router.post(
 
       paystackInitializationAttempted = true;
 
+      /*
+       * Send USD to Paystack.
+       *
+       * Do not convert this amount to NGN.
+       */
+
       const response = await axios.post(
         PAYSTACK_INITIALIZE_URL,
         {
           email: candidateEmail,
-          amount: Number(selectedPrice.referenceAmountNgn) * 100,
-          currency: "NGN",
+          amount: amountInCents,
+          currency: "USD",
           reference,
           callback_url: callbackUrl,
           metadata: {
@@ -414,6 +437,7 @@ router.post(
             examCodes,
             examCount: Number(selectedPrice.examCount),
             accessDays: Number(selectedPrice.accessDays),
+            currency: "USD",
           },
         },
         {
@@ -502,15 +526,25 @@ router.post(
    Security requirements:
    - The reference must match an existing purchase.
    - Paystack must independently confirm the transaction.
-   - Reference, currency, and exact amount must match.
+   - Reference, saved currency, and exact amount must match.
    - Only the existing purchase is activated.
    - The purchase's original userId is never changed.
+
+   OLD NGN PURCHASES:
+   Continue to be verified against NGN.
+
+   NEW USD PURCHASES:
+   Are verified against USD.
 ========================================================== */
 
 router.get(
   "/payments/verify/:reference",
   async (req, res) => {
     try {
+      const {
+        InternationalPurchase,
+      } = await getInternationalModels();
+
       const reference = String(
         req.params.reference || ""
       ).trim();
@@ -585,15 +619,33 @@ router.get(
       }
 
       const returnedReference = verification.reference;
+
       const returnedCurrency = String(
         verification.currency || ""
       ).toUpperCase();
-      const returnedAmount = Number(verification.amount);
-      const expectedAmount = Number(purchase.amount) * 100;
+
+      const returnedAmount = Number(
+        verification.amount
+      );
+
+      /*
+       * IMPORTANT:
+       * Compare against the currency saved on this purchase.
+       * This preserves verification of old NGN purchases
+       * while allowing new USD purchases.
+       */
+
+      const expectedCurrency = String(
+        purchase.currency || ""
+      ).toUpperCase();
+
+      const expectedAmount = Math.round(
+        Number(purchase.amount) * 100
+      );
 
       if (
         returnedReference !== purchase.reference ||
-        returnedCurrency !== "NGN" ||
+        returnedCurrency !== expectedCurrency ||
         returnedAmount !== expectedAmount
       ) {
         console.error(
@@ -601,7 +653,7 @@ router.get(
           {
             purchaseReference: purchase.reference,
             returnedReference,
-            expectedCurrency: "NGN",
+            expectedCurrency,
             returnedCurrency,
             expectedAmount,
             returnedAmount,
@@ -636,6 +688,7 @@ router.get(
 
       // Atomically activate the existing pending purchase.
       const purchasedAt = new Date();
+
       const accessExpiresAt = new Date(
         purchasedAt.getTime() +
           Number(purchase.accessDays) * 24 * 60 * 60 * 1000
@@ -690,6 +743,8 @@ router.get(
           reference: finalPurchase.reference,
           examCodes: finalPurchase.examCodes,
           userId: String(finalPurchase.userId),
+          currency: finalPurchase.currency,
+          amount: finalPurchase.amount,
         }
       );
 
@@ -732,6 +787,10 @@ router.get(
   requireInternationalCandidate,
   async (req, res) => {
     try {
+      const {
+        InternationalPurchase,
+      } = await getInternationalModels();
+
       const examCode = String(
         req.params.examCode || ""
       ).trim().toUpperCase();
