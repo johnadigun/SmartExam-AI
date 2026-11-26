@@ -213,12 +213,20 @@ InternationalExamSchema.index({
    MODEL
 ========================================================== */
 
-const InternationalExam =
-  mongoose.models.InternationalExam ||
-  mongoose.model(
-    "InternationalExam",
-    InternationalExamSchema
+function getInternationalExamModel(connection) {
+  if (!connection) {
+    throw new Error(
+      "International MongoDB connection is required."
+    );
+  }
+
+  return (
+    connection.models.InternationalExam ||
+    connection.model(
+      "InternationalExam",
+      InternationalExamSchema
+    )
   );
+}
 
-
-module.exports = InternationalExam;
+module.exports = getInternationalExamModel;
