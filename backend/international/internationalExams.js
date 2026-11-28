@@ -1,4 +1,3 @@
-
 const express = require("express");
 
 const getInternationalConnection = require(
@@ -7,6 +6,10 @@ const getInternationalConnection = require(
 
 const getInternationalExamModel = require(
   "./InternationalExam"
+);
+
+const getInternationalQuestionModel = require(
+  "./InternationalQuestion"
 );
 
 const router = express.Router();
