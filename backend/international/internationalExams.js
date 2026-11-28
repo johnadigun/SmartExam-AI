@@ -1,3 +1,4 @@
+
 const express = require("express");
 
 const getInternationalConnection = require(
@@ -20,19 +21,18 @@ const router = express.Router();
 
 router.get("/exams", async (req, res) => {
   try {
-    const connection = await getInternationalConnection();
+    const connection =
+      await getInternationalConnection();
 
     const InternationalExam =
       getInternationalExamModel(connection);
 
     const exams = await InternationalExam.find({
       active: true,
-    })
-      .select("code name fullName description provider examType")
-      .sort({ name: 1 })
-      .lean();
+    }).lean();
 
     return res.status(200).json(exams);
+
   } catch (error) {
     console.error(
       "Error loading International examinations:",
@@ -40,7 +40,8 @@ router.get("/exams", async (req, res) => {
     );
 
     return res.status(500).json({
-      message: "Unable to load International examinations.",
+      message:
+        "Unable to load International examinations.",
       error: error.message,
     });
   }
@@ -48,24 +49,32 @@ router.get("/exams", async (req, res) => {
 
 /* ==========================================================
    GET ONE INTERNATIONAL EXAMINATION
+   WITH DYNAMIC QUESTION COUNTS
 ========================================================== */
 
 router.get("/exams/:examCode", async (req, res) => {
   try {
-    const examCode = String(req.params.examCode || "")
+    const examCode = String(
+      req.params.examCode || ""
+    )
       .trim()
       .toUpperCase();
 
     if (!examCode) {
       return res.status(400).json({
-        message: "International examination code is required.",
+        message:
+          "International examination code is required.",
       });
     }
 
-    const connection = await getInternationalConnection();
+    const connection =
+      await getInternationalConnection();
 
     const InternationalExam =
       getInternationalExamModel(connection);
+
+    const InternationalQuestion =
+      getInternationalQuestionModel(connection);
 
     const exam = await InternationalExam.findOne({
       code: examCode,
@@ -74,11 +83,62 @@ router.get("/exams/:examCode", async (req, res) => {
 
     if (!exam) {
       return res.status(404).json({
-        message: "International examination not found.",
+        message:
+          "International examination not found.",
       });
     }
 
+    const questionCounts =
+      await InternationalQuestion.aggregate([
+        {
+          $match: {
+            examCode: examCode,
+            active: true,
+          },
+        },
+        {
+          $group: {
+            _id: {
+              moduleCode: "$moduleCode",
+              sectionCode: "$sectionCode",
+            },
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+      ]);
+
+    const countMap = new Map();
+
+    questionCounts.forEach((item) => {
+      const key =
+        `${item._id.moduleCode}_${item._id.sectionCode}`;
+
+      countMap.set(key, item.count);
+    });
+
+    exam.modules = (exam.modules || []).map(
+      (module) => ({
+        ...module,
+
+        sections: (module.sections || []).map(
+          (section) => {
+            const key =
+              `${module.code}_${section.code}`;
+
+            return {
+              ...section,
+              questionCount:
+                countMap.get(key) || 0,
+            };
+          }
+        ),
+      })
+    );
+
     return res.status(200).json(exam);
+
   } catch (error) {
     console.error(
       "Error loading International examination:",
@@ -86,7 +146,8 @@ router.get("/exams/:examCode", async (req, res) => {
     );
 
     return res.status(500).json({
-      message: "Unable to load the International examination.",
+      message:
+        "Unable to load the International examination.",
       error: error.message,
     });
   }
