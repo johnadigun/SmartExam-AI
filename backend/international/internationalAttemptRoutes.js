@@ -4,12 +4,23 @@ const mongoose = require("mongoose");
 
 const router = express.Router();
 const authMiddleware = require("../middleware/authMiddleware");
-const InternationalExam = require("./InternationalExam");
-const InternationalQuestion = require("./InternationalQuestion");
-const InternationalPurchase = require("./InternationalPurchase");
-const InternationalAttempt = require("./InternationalAttempt");
-const InternationalScoreReport = require("./InternationalScoreReport");
+const getInternationalConnection =
+  require("./internationalDatabase");
 
+const getInternationalExamModel =
+  require("./InternationalExam");
+
+const getInternationalQuestionModel =
+  require("./InternationalQuestion");
+
+const getInternationalPurchaseModel =
+  require("./InternationalPurchase");
+
+const getInternationalAttemptModel =
+  require("./InternationalAttempt");
+
+const getInternationalScoreReportModel =
+  require("./InternationalScoreReport");
 const ACTIVE_STATUSES = ["NOT_STARTED", "IN_PROGRESS", "PAUSED"];
 
 function getUserId(req) {
@@ -111,7 +122,11 @@ function totalDurationMinutes(sections) {
   );
 }
 
-async function findValidPurchase(userId, examCode) {
+async function findValidPurchase(
+  InternationalPurchase,
+  userId,
+  examCode
+) {
   const now = new Date();
 
   return InternationalPurchase.findOne({
@@ -163,6 +178,23 @@ Body:
 
 router.post("/attempts/start", authMiddleware, async (req, res) => {
   try {
+    const connection =
+      await getInternationalConnection();
+
+    const InternationalExam =
+      getInternationalExamModel(connection);
+
+    const InternationalQuestion =
+      getInternationalQuestionModel(connection);
+
+    const InternationalPurchase =
+      getInternationalPurchaseModel(connection);
+
+    const InternationalAttempt =
+      getInternationalAttemptModel(connection);
+
+    const InternationalScoreReport =
+      getInternationalScoreReportModel(connection);
     const userId = getUserId(req);
 
     if (!userId) {
@@ -207,7 +239,11 @@ const localInternationalAccess =
 let purchase = null;
 
 if (!localInternationalAccess) {
-  purchase = await findValidPurchase(userId, examCode);
+  purchase = await findValidPurchase(
+    InternationalPurchase,
+    userId,
+    examCode
+  );
 
   if (!purchase) {
     return res.status(403).json({
@@ -217,15 +253,6 @@ if (!localInternationalAccess) {
     });
   }
 }
-
-
-    if (!purchase) {
-      return res.status(403).json({
-        success: false,
-        message:
-          "You do not have valid access to this examination.",
-      });
-    }
 
     const exam = await InternationalExam.findOne({
       code: examCode,
@@ -440,6 +467,14 @@ router.get(
   authMiddleware,
   async (req, res) => {
     try {
+const connection =
+  await getInternationalConnection();
+
+const InternationalAttempt =
+  getInternationalAttemptModel(connection);
+
+const InternationalQuestion =
+  getInternationalQuestionModel(connection);
       const userId = getUserId(req);
 
       if (!userId) {
@@ -671,6 +706,14 @@ router.put(
   authMiddleware,
   async (req, res) => {
     try {
+const connection =
+  await getInternationalConnection();
+
+const InternationalAttempt =
+  getInternationalAttemptModel(connection);
+
+const InternationalQuestion =
+  getInternationalQuestionModel(connection);
       const userId = getUserId(req);
 
       if (!userId) {
@@ -847,6 +890,23 @@ router.post(
   authMiddleware,
   async (req, res) => {
     try {
+const connection =
+  await getInternationalConnection();
+
+const InternationalAttempt =
+  getInternationalAttemptModel(connection);
+
+const InternationalQuestion =
+  getInternationalQuestionModel(connection);
+
+const InternationalExam =
+  getInternationalExamModel(connection);
+
+const InternationalPurchase =
+  getInternationalPurchaseModel(connection);
+
+const InternationalScoreReport =
+  getInternationalScoreReportModel(connection);
       const userId = getUserId(req);
 
       if (!userId) {
@@ -990,6 +1050,23 @@ router.post(
   authMiddleware,
   async (req, res) => {
     try {
+const connection =
+  await getInternationalConnection();
+
+const InternationalAttempt =
+  getInternationalAttemptModel(connection);
+
+const InternationalQuestion =
+  getInternationalQuestionModel(connection);
+
+const InternationalExam =
+  getInternationalExamModel(connection);
+
+const InternationalPurchase =
+  getInternationalPurchaseModel(connection);
+
+const InternationalScoreReport =
+  getInternationalScoreReportModel(connection);
       const userId = getUserId(req);
 
       if (!userId) {
@@ -1371,6 +1448,23 @@ router.get(
   authMiddleware,
   async (req, res) => {
     try {
+const connection =
+  await getInternationalConnection();
+
+const InternationalAttempt =
+  getInternationalAttemptModel(connection);
+
+const InternationalQuestion =
+  getInternationalQuestionModel(connection);
+
+const InternationalExam =
+  getInternationalExamModel(connection);
+
+const InternationalPurchase =
+  getInternationalPurchaseModel(connection);
+
+const InternationalScoreReport =
+  getInternationalScoreReportModel(connection);
       const userId = getUserId(req);
 
       if (!userId) {

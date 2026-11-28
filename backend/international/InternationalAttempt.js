@@ -375,12 +375,20 @@ InternationalAttemptSchema.index({
    MODEL
 ========================================================== */
 
-const InternationalAttempt =
-  mongoose.models.InternationalAttempt ||
-  mongoose.model(
-    "InternationalAttempt",
-    InternationalAttemptSchema
+function getInternationalAttemptModel(connection) {
+  if (!connection) {
+    throw new Error(
+      "International MongoDB connection is required for InternationalAttempt."
+    );
+  }
+
+  return (
+    connection.models.InternationalAttempt ||
+    connection.model(
+      "InternationalAttempt",
+      InternationalAttemptSchema
+    )
   );
+}
 
-
-module.exports = InternationalAttempt;
+module.exports = getInternationalAttemptModel;

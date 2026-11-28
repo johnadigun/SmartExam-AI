@@ -335,12 +335,20 @@ InternationalScoreReportSchema.index({
    MODEL
 ========================================================== */
 
-const InternationalScoreReport =
-  mongoose.models.InternationalScoreReport ||
-  mongoose.model(
-    "InternationalScoreReport",
-    InternationalScoreReportSchema
+function getInternationalScoreReportModel(connection) {
+  if (!connection) {
+    throw new Error(
+      "International MongoDB connection is required for InternationalScoreReport."
+    );
+  }
+
+  return (
+    connection.models.InternationalScoreReport ||
+    connection.model(
+      "InternationalScoreReport",
+      InternationalScoreReportSchema
+    )
   );
+}
 
-
-module.exports = InternationalScoreReport;
+module.exports = getInternationalScoreReportModel;

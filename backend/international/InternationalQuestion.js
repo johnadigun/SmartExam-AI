@@ -323,12 +323,20 @@ InternationalQuestionSchema.index({
    MODEL
 ========================================================== */
 
-const InternationalQuestion =
-  mongoose.models.InternationalQuestion ||
-  mongoose.model(
-    "InternationalQuestion",
-    InternationalQuestionSchema
+function getInternationalQuestionModel(connection) {
+  if (!connection) {
+    throw new Error(
+      "International MongoDB connection is required for InternationalQuestion."
+    );
+  }
+
+  return (
+    connection.models.InternationalQuestion ||
+    connection.model(
+      "InternationalQuestion",
+      InternationalQuestionSchema
+    )
   );
+}
 
-
-module.exports = InternationalQuestion;
+module.exports = getInternationalQuestionModel;

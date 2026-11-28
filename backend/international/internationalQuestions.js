@@ -5,12 +5,14 @@ const router = express.Router();
 
 const authMiddleware = require("../middleware/authMiddleware");
 
-const InternationalQuestion =
+const getInternationalConnection =
+  require("./internationalDatabase");
+
+const getInternationalQuestionModel =
   require("./InternationalQuestion");
 
-const InternationalPurchase =
+const getInternationalPurchaseModel =
   require("./InternationalPurchase");
-
 /* ==========================================================
    GET INTERNATIONAL QUESTIONS
 
@@ -68,6 +70,14 @@ router.get(
         });
       }
 
+    const connection =
+      await getInternationalConnection();
+
+    const InternationalQuestion =
+       getInternationalQuestionModel(connection);
+
+    const InternationalPurchase =
+       getInternationalPurchaseModel(connection);
       /* --------------------------------------------------
          VERIFY PURCHASE AND ACCESS PERIOD
       -------------------------------------------------- */
