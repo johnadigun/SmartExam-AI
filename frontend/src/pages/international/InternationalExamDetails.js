@@ -168,9 +168,8 @@ function InternationalExamDetails() {
         const data = await response.json();
 
         if (
-          data?.success !== true ||
-          !data?.exchangeRate ||
-          !Array.isArray(data?.packages)
+           data?.success !== true ||
+             !Array.isArray(data?.packages)
         ) {
           throw new Error(
             "The pricing information received from the server is invalid."
@@ -392,12 +391,12 @@ function InternationalExamDetails() {
      FORMAT NAIRA
   ====================================================== */
 
-  const formatNaira = (amount) =>
-    new Intl.NumberFormat("en-NG", {
-      style: "currency",
-      currency: "NGN",
-      maximumFractionDigits: 0,
-    }).format(Number(amount) || 0);
+  const formatUsd = (amount) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 2,
+  }).format(Number(amount) || 0);
 
   /* ======================================================
      SELECT OR DESELECT A BUNDLE EXAMINATION
@@ -906,7 +905,7 @@ function InternationalExamDetails() {
                       </h3>
 
                       <p style={styles.packagePrice}>
-                        {formatNaira(item.amountNgn)}
+                        {formatUsd(item.amountUsd ?? item.usdReferencePrice)}
                       </p>
 
                       <p style={styles.muted}>
