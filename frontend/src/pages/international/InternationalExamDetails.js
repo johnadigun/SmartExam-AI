@@ -484,7 +484,7 @@ function InternationalExamDetails() {
       `/international/${encodeURIComponent(normalizedCode)}`;
 
     if (!token) {
-      navigate("/login", {
+      navigate("/international/login", {
         state: {
           returnTo: selectedExamPath,
           selectedPackageCode: selectedPackage.code,
