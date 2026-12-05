@@ -336,116 +336,84 @@ router.post(
         });
       }
 
-      const callbackUrl = getInternationalCallbackUrl();
-      const pricing = await getInternationalPricing();
+    const callbackUrl = getInternationalCallbackUrl();
+const pricing = await getInternationalPricing();
 
-      if (
-        !pricing ||
-        pricing.success !== true ||
-        !Array.isArray(pricing.packages)
-      ) {
-        return res.status(503).json({
-          success: false,
-          message:
-            "International examination prices are temporarily unavailable.",
-        });
-      }
+if (
+  !pricing ||
+  pricing.success !== true ||
+  !pricing.exchangeRate ||
+  !Array.isArray(pricing.packages)
+) {
+  return res.status(503).json({
+    success: false,
+    message: "International examination prices are temporarily unavailable.",
+  });
+}
 
-      const packageCode =
-        examCodes.length === 1 ? "SINGLE" : "BUNDLE_3";
+const packageCode = examCodes.length === 1 ? "SINGLE" : "BUNDLE_3";
 
-      const selectedPrice = pricing.packages.find(
-        (item) => item.code === packageCode
-      );
+const selectedPrice = pricing.packages.find(
+  (item) => item.code === packageCode
+);
 
-      /*
-       * IMPORTANT:
-       * International checkout now uses the USD reference
-       * price directly. It no longer uses amountNgn.
-       */
+if (
+  !selectedPrice ||
+  !Number.isFinite(Number(selectedPrice.referenceAmountNgn)) ||
+  Number(selectedPrice.referenceAmountNgn) <= 0
+) {
+  return res.status(503).json({
+    success: false,
+    message: "The selected examination package price is unavailable.",
+  });
+}
 
-      console.info("International checkout pricing diagnostic:", { examCodes, packageCode, pricingSuccess: pricing?.success, packages: Array.isArray(pricing?.packages) ? pricing.packages.map(item => ({ code: item?.code, usdReferencePrice: item?.usdReferencePrice, type: typeof item?.usdReferencePrice })) : null });
-      const usdAmount = Number(
-        selectedPrice?.usdReferencePrice
-      );
+const reference = `INTL-${Date.now()}-${crypto
+  .randomBytes(16)
+  .toString("hex")
+  .toUpperCase()}`;
 
-      if (
-        !selectedPrice ||
-        !Number.isFinite(usdAmount) ||
-        usdAmount <= 0
-      ) {
-        return res.status(503).json({
-          success: false,
-          message:
-            "The selected International examination package price is unavailable.",
-        });
-      }
+purchase = await InternationalPurchase.create({
+  userId: candidate._id,
+  email: candidateEmail,
+  examCodes,
+  amount: Number(selectedPrice.referenceAmountNgn),
+  currency: "NGN",
+  reference,
+  packageCode,
+  usdReferencePrice: Number(selectedPrice.usdReferencePrice),
+  exchangeRate: Number(pricing.exchangeRate.rate),
+  exchangeRateDate: pricing.exchangeRate.rateDate,
+  exchangeRateProvider: pricing.exchangeRate.provider,
+  accessDays: Number(selectedPrice.accessDays),
+  examCount: Number(selectedPrice.examCount),
+  status: "pending",
+});
 
-      const amountInCents = Math.round(
-        usdAmount * 100
-      );
+paystackInitializationAttempted = true;
 
-      const reference =
-        `INTL-${Date.now()}-${crypto
-          .randomBytes(16)
-          .toString("hex")
-          .toUpperCase()}`;
-
-      /*
-       * Save the new International purchase in USD.
-       *
-       * Exchange-rate metadata is retained because the
-       * existing InternationalPurchase schema requires it.
-       *
-       * Existing NGN purchases are not modified.
-       */
-
-      purchase = await InternationalPurchase.create({
-        userId: candidate._id,
-        email: candidateEmail,
-        examCodes,
-        amount: usdAmount,
-        currency: "USD",
-        reference,
-        packageCode,
-        usdReferencePrice: usdAmount,
-        accessDays: Number(selectedPrice.accessDays),
-        examCount: Number(selectedPrice.examCount),
-        status: "pending",
-      });
-
-      paystackInitializationAttempted = true;
-
-      /*
-       * Send USD to Paystack.
-       *
-       * Do not convert this amount to NGN.
-       */
-
-      const response = await axios.post(
-        PAYSTACK_INITIALIZE_URL,
-        {
-          email: candidateEmail,
-          amount: amountInCents,
-          currency: "USD",
-          reference,
-          callback_url: callbackUrl,
-          metadata: {
-            purchaseReference: reference,
-            userId: String(candidate._id),
-            packageCode,
-            examCodes,
-            examCount: Number(selectedPrice.examCount),
-            accessDays: Number(selectedPrice.accessDays),
-            currency: "USD",
-          },
-        },
-        {
-          headers: getPaystackHeaders(),
-          timeout: 30000,
-        }
-      );
-
+const response = await axios.post(
+  PAYSTACK_INITIALIZE_URL,
+  {
+    email: candidateEmail,
+    amount: Number(selectedPrice.referenceAmountNgn) * 100,
+    currency: "NGN",
+    reference,
+    callback_url: callbackUrl,
+    metadata: {
+      purchaseReference: reference,
+      userId: String(candidate._id),
+      packageCode,
+      examCodes,
+      examCount: Number(selectedPrice.examCount),
+      accessDays: Number(selectedPrice.accessDays),
+    },
+  },
+  {
+    headers: getPaystackHeaders(),
+    timeout: 30000,
+  }
+);
       const paystackData = response.data?.data;
 
       if (
