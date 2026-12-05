@@ -1378,6 +1378,7 @@ const InternationalScoreReport =
           issuedAt: new Date(),
 
           certificateEligible:
+            attempt.examCode !== "SAT" &&
             !manualQuestionIds.length &&
             resultStatus === "PASS",
 

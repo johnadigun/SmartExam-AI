@@ -1116,7 +1116,7 @@ function InternationalExamBoard() {
               {result.band || "Pending"}
             </p>
 
-            {result.certificateEligible && (
+            {result.certificateEligible && result.examCode !== "SAT" && (
               <p style={styles.success}>
                 This result is marked as certificate-eligible
                 by the server.
