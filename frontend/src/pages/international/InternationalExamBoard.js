@@ -203,6 +203,7 @@ function InternationalExamBoard() {
   const [attempt, setAttempt] = useState(null);
   const [section, setSection] = useState(null);
   const [questions, setQuestions] = useState([]);
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [answers, setAnswers] = useState({});
 
   const [result, setResult] = useState(null);
@@ -342,6 +343,7 @@ function InternationalExamBoard() {
           : [];
 
         setQuestions(loadedQuestions);
+        setCurrentQuestionIndex(0);
 
         setAnswers((previous) => {
           const next = { ...previous };
@@ -651,11 +653,12 @@ function InternationalExamBoard() {
       ? question.options
       : [];
 
-    if (
-      questionType.includes("MULTI_SELECT") ||
-      questionType.includes("MULTIPLE_SELECT") ||
-      questionType.includes("MULTI_CHOICE")
-    ) {
+   if (
+  questionType.includes("MULTI_SELECT") ||
+  questionType.includes("MULTIPLE_SELECT") ||
+  questionType.includes("MULTIPLE_RESPONSE") ||
+  questionType.includes("MULTI_CHOICE")
+) {
       const selectedValues = Array.isArray(value)
         ? value
         : [];
@@ -983,7 +986,8 @@ function InternationalExamBoard() {
                     Please contact support before continuing.
                   </p>
                 ) : (
-                  questions.map((question, index) => (
+                 questions.map((question, index) =>
+                   index === currentQuestionIndex ? (
                     <article
                       key={question._id}
                       style={styles.question}
@@ -1046,8 +1050,45 @@ function InternationalExamBoard() {
                       )}
 
                       {renderAnswerControl(question)}
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          gap: "12px",
+                          marginTop: "20px",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          style={styles.button}
+                          onClick={() =>
+                            setCurrentQuestionIndex((previous) =>
+                              Math.max(0, previous - 1)
+                            )
+                          }
+                          disabled={currentQuestionIndex === 0}
+                        >
+                          Previous
+                        </button>
+
+                        <button
+                          type="button"
+                          style={styles.button}
+                          onClick={() =>
+                            setCurrentQuestionIndex((previous) =>
+                              Math.min(questions.length - 1, previous + 1)
+                            )
+                          }
+                          disabled={
+                            currentQuestionIndex >= questions.length - 1
+                          }
+                        >
+                          Next
+                        </button>
+                      </div>
                     </article>
-                  ))
+                   ) : null
+                  )
                 )}
 
                 <button
