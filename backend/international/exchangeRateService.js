@@ -11,7 +11,7 @@ const axios = require("axios");
 ========================================================== */
 
 const RATE_URL =
-  "https://api.frankfurter.dev/v2/providers/cbn/rates";
+  "https://api.frankfurter.dev/v2/rates";
 
 const MAX_RATE_AGE_DAYS = 3;
 const ROUNDING_UNIT_NGN = 100;
@@ -41,6 +41,7 @@ async function getUsdNgnRate() {
     params: {
       base: "USD",
       quotes: "NGN",
+      expand: "providers",
     },
     timeout: 10000,
   });
@@ -112,7 +113,7 @@ async function getUsdNgnRate() {
     quote: "NGN",
     rate: record.rate,
     rateDate: record.date,
-    provider: "Frankfurter CBN provider",
+    provider: "Frankfurter blended rate",
     retrievedAt: new Date().toISOString(),
   };
 }
